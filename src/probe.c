@@ -395,6 +395,7 @@ extern uintptr_t spartanport_hud_camera(void);
 extern uintptr_t spartanport_qte_state_address(void);
 extern void spartanport_qte_status(int supported);
 extern uintptr_t spartanport_auto_qte_flag(void);
+extern uintptr_t spartanport_hold_mash_qte_flag(void);
 extern uintptr_t spartanport_camera_state_address(void);
 extern int spartanport_camera_configure(void);
 extern ABI void spartanport_camera_apply(unsigned char *render_view, uint64_t caller);
@@ -683,6 +684,7 @@ static void install_auto_qte_hooks(Segment *segments, uint64_t count, uint64_t s
                                               SPARTAN_QTE_CIRCLE_LENGTH};
     const char *names[AUTO_QTE_SITES] = {"button", "repeated press", "held press", "Circle struggle"};
     const uintptr_t automatic = spartanport_auto_qte_flag();
+    const uintptr_t hold_mash = spartanport_hold_mash_qte_flag();
     SpartanQteState *state = (SpartanQteState *)spartanport_qte_state_address();
     _Static_assert((int)AUTO_QTE_SITES == (int)SPARTAN_QTE_COUNTS, "one frame count per site");
     unsigned char *stubs = allocate(page_size);
@@ -708,10 +710,10 @@ static void install_auto_qte_hooks(Segment *segments, uint64_t count, uint64_t s
         /* The sites are in SPARTAN_QTE_COUNT_* order: each stub counts its kind's frames. */
         const uintptr_t frames = (uintptr_t)&state->kinds[i];
         if (i == 0) spartanport_qte_build_timed_stub(stub, frames, automatic, resume);
-        else if (i == 1) spartanport_qte_build_repeat_stub(stub, frames, automatic,
+        else if (i == 1) spartanport_qte_build_repeat_stub(stub, frames, automatic, hold_mash,
                                                     (uintptr_t)(image + spartanport_qte_call_target(image + sites[i], sites[i])));
         else if (i == 2) spartanport_qte_build_charged_stub(stub, frames, automatic, resume);
-        else spartanport_qte_build_circle_stub(stub, frames, automatic, resume,
+        else spartanport_qte_build_circle_stub(stub, frames, automatic, hold_mash, resume,
                                         (uintptr_t)(image + sites[i] + SPARTAN_QTE_CIRCLE_SKIP));
     }
     protect(stubs, page_size, 5);

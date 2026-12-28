@@ -530,11 +530,12 @@ bool DualSenseConnected() {
     return found;
 }
 
-// The cheats in the order of SpartanSettings' cheats[] and F10 + 1 to 8 (8 is Automatic QTE).
+// The cheats in the order of SpartanSettings' cheats[] and F10 + 1 to 9 (8 is Automatic QTE,
+// 9 is Hold instead of mash).
 constexpr const char* kCheatNames[] = {"Infinite health", "Infinite magic", "Infinite item meter",
                                        "Infinite Rage of Sparta", "Max red orbs", "Unlock Very Hard",
-                                       "Infinite Double Jumps", "Automatic QTE"};
-static_assert(std::size(kCheatNames) == SPARTAN_CHEAT_COUNT + 1);
+                                       "Infinite Double Jumps", "Automatic QTE", "Hold instead of mash"};
+static_assert(std::size(kCheatNames) == SPARTAN_CHEAT_COUNT + 2);
 
 void GameTab() {
     auto& s = SpartanSettings::Get();
@@ -562,6 +563,10 @@ void GameTab() {
                  s.qte_supported.load() ? "Quick-time prompts answer themselves: single presses, repeated "
                                           "presses, holds and stick rotations."
                                         : Unsupported);
+        CheckRow(kCheatNames[SPARTAN_CHEAT_COUNT + 1], s.hold_mash_qte,
+                 s.qte_supported.load()
+                     ? "Repeated-press prompts count while you hold the button instead of mashing it."
+                     : Unsupported);
         ImGui::EndDisabled();
         ImGui::EndTable();
     }
@@ -3305,11 +3310,11 @@ bool HandleEvent(const SDL_Event& event) {
             }
             return true;
         }
-        // Hold F10 and press 1 to 8: switches that cheat (#320). F10 and those keys never reach the game.
+        // Hold F10 and press 1 to 9: switches that cheat (#320). F10 and those keys never reach the game.
         if (event.key.key == SDLK_F10) {
             return true;
         }
-        if (event.key.key >= SDLK_1 && event.key.key <= SDLK_8 && f10_held) {
+        if (event.key.key >= SDLK_1 && event.key.key <= SDLK_9 && f10_held) {
             if (down && !event.key.repeat) {
                 const int number = int(event.key.key - SDLK_1) + 1;
                 const int on = SpartanSettings::ToggleCheat(number);

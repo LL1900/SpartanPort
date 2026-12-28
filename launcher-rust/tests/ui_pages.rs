@@ -3761,7 +3761,7 @@ fn turning_off_all_cheats_and_the_trophy_sound_are_saved() {
     // Saving without touching the sound writes no custom_trophy file.
     persist::collect(&mut state).unwrap();
     assert!(!trophy_sound::file(&user).exists());
-    for key in ["cheat_health", "auto_qte", "cheat_double_jumps"] {
+    for key in ["cheat_health", "auto_qte", "hold_mash_qte", "cheat_double_jumps"] {
         let _ = app::update(&mut state, Message::Set(key.into(), true.into()));
     }
     let _ = app::update(
@@ -3778,6 +3778,7 @@ fn turning_off_all_cheats_and_the_trophy_sound_are_saved() {
         "cheat_very_hard",
         "cheat_double_jumps",
         "auto_qte",
+        "hold_mash_qte",
     ] {
         assert!(!state.store.flag(key), "{key}");
     }

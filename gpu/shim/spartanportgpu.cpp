@@ -432,6 +432,12 @@ extern "C" uintptr_t spartanport_auto_qte_flag(void) {
     return reinterpret_cast<uintptr_t>(&SpartanSettings::Get().auto_qte);
 }
 
+// The menu's Hold instead of mash switch, read by the repeat and Circle stubs (src/qte_hook.h).
+extern "C" uintptr_t spartanport_hold_mash_qte_flag(void) {
+    static_assert(sizeof(std::atomic<bool>) == 1, "the stubs compare one byte");
+    return reinterpret_cast<uintptr_t>(&SpartanSettings::Get().hold_mash_qte);
+}
+
 extern "C" void spartanport_qte_status(int supported) {
     SpartanSettings::Get().qte_supported = supported != 0;
 }
