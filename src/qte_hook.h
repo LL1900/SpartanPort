@@ -198,10 +198,10 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
         0x44,0x89,0x40,0x08,                      /* mov [rax+8], r8d */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, auto */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x75,0x50,                                /* jne pressed */
+        0x75,0x63,                                /* jne pressed */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, hold_mash */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x74,0x59,                                /* je original */
+        0x74,0x6c,                                /* je original */
         0x48,0x8b,0x47,0x10,                      /* mov rax, [rdi+0x10] */
         0x48,0x8b,0x40,0x08,                      /* mov rax, [rax+8]: the pad the query reads */
         0x8b,0x80,0x94,0x00,0x00,0x00,            /* mov eax, [rax+0x94]: the held buttons */
@@ -209,7 +209,14 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
         0x75,0x0a,                                /* jne single */
         0x83,0xe0,0x0c,                           /* and eax, 0x0c: both shoulder bits */
         0x83,0xf8,0x0c,                           /* cmp eax, 0x0c */
-        0x74,0x26,                                /* je pressed: both held */
+        0x74,0x39,                                /* je pressed: both held */
+        0xeb,0x4f,                                /* jmp original */
+        0x83,0xfe,0x04,                           /* cmp esi, 4 */
+        0x72,0x0e,                                /* jb single: face type */
+        0x83,0xfe,0x0b,                           /* cmp esi, 11 */
+        0x77,0x09,                                /* ja single */
+        0xa9,0x0c,0x00,0x00,0x00,                 /* test eax, 0x0c: either shoulder held */
+        0x75,0x26,                                /* jne pressed */
         0xeb,0x3c,                                /* jmp original */
         0x83,0xfe,0x10,                           /* single: cmp esi, 16 */
         0x73,0x14,                                /* jae mask: esi is a button mask */
