@@ -199,13 +199,14 @@ int main(int argc, char** argv) {
     std::memcpy(pad + 0x98, &before, 4);
     hold_mash = true;
     repeat_state[2] = 0;
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 5) == 1 && repeat_state[2] == dt);
+    // The button argument is the prompt type (1: circle, held at bit 5): a press every frame.
+    assert(call_repeat(repeat, repeat_state, rbp, pad, 1) == 1 && repeat_state[2] == dt);
     uint32_t previous = 0;
     std::memcpy(&previous, pad + 0x98, 4);
-    assert(previous == before);  // the previous buttons are restored after the query
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 4) == 0);  // another button held: no
+    assert(previous == before);  // the pad is left alone
+    assert(call_repeat(repeat, repeat_state, rbp, pad, 0) == 0);  // triangle not held: no
     automatic = true;  // both on: Automatic QTE answers, the pad is left alone
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 4) == 1);
+    assert(call_repeat(repeat, repeat_state, rbp, pad, 0) == 1);
     hold_mash = false;
     assert(call_repeat(repeat, repeat_state, rbp, pad, 5) == 1 && repeat_state[2] == dt);
     automatic = false;

@@ -167,13 +167,16 @@ static inline unsigned spartanport_qte_build_timed_stub(unsigned char *out, uint
  * the last press over the full-credit interval, at most 1) and resets [state+8]; the bar drains only
  * on frames without one. With the Automatic QTE byte set the stub presses every frame with that
  * frame's credit: [state+8] = the frame time ([rbp-0x3c] in the update), the most any mashing gets,
- * with no drain. With only the Hold instead of mash byte set, the stub clears the pad's previous
- * buttons ([rdi+0x98], restored after) and asks the game's own query: a held prompt button then
- * counts as a new press every frame, whichever button the prompt wants, credited the same way;
- * Automatic QTE wins when both are set. The query's arguments (rdi: the pad, esi: the button,
- * rdx: &pressure) pass through, the previous buttons are pushed around the call (which also
- * aligns the stack for it), and rbx (the state) and rbp (the update's frame) are left alone.
- * Site: the call, which becomes a call to the stub; the stub's own call goes to the jump to the
+ * with no drain. With only the Hold instead of mash byte set, the stub reads the pad's held buttons
+ * ([rdi+0x94], as the timed and charged stubs do) and counts a held prompt button as a press every
+ * frame, credited the same way; the button argument (esi) is the prompt type for face buttons
+ * (bit type+4, as in the timed stub) and a bit index otherwise. When the prompt button is not
+ * held the stub falls through to the game's own query untouched, so manual mashing still counts.
+ * (An earlier version cleared [rdi+0x98] and re-asked the query; in game that returned no press
+ * at all, held or mashed.) Automatic QTE wins when both are set. The query's arguments (rdi: the
+ * pad, esi: the button, rdx: &pressure) pass through, and rbx (the state) and rbp (the update's
+ * frame) are left alone.
+ * Site: the call, which becomes a call to the stub; falling through goes to the jump to the
  * original after the body. */
 static const SpartanSignature spartanport_qte_repeat_site = {
     "41 0f b6 77 2c 48 8d 55 cc 48 8b 7d b8 e8 ?? ?? ?? ?? 41 89 c4 45 85 e4", 13};
@@ -182,20 +185,22 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
     static const unsigned char body[] = {
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, auto */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x75,0x2e,                                /* jne pressed */
+        0x75,0x29,                                /* jne pressed */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, hold_mash */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x74,0x29,                                /* je original */
-        0xff,0xb7,0x98,0x00,0x00,0x00,            /* push qword [rdi+0x98]: the previous buttons */
-        0xc7,0x87,0x98,0x00,0x00,0x00,0,0,0,0,    /* mov dword [rdi+0x98], 0 */
-        0xe8,0x14,0x00,0x00,0x00,                 /* call original (the jump after the body) */
-        0x8f,0x87,0x98,0x00,0x00,0x00,            /* pop qword [rdi+0x98]: restored */
-        0x85,0xc0,                                /* test eax, eax */
-        0x74,0x09,                                /* je done: not held, eax is 0 */
+        0x74,0x24,                                /* je original */
+        0x8b,0x87,0x94,0x00,0x00,0x00,            /* mov eax, [rdi+0x94]: the held buttons */
+        0x44,0x8d,0x46,0x04,                      /* lea r8d, [rsi+4]: face-button type to bit */
+        0x83,0xfe,0x04,                           /* cmp esi, 4 */
+        0x72,0x03,                                /* jb bit: esi is a type, keep esi+4 */
+        0x41,0x89,0xf0,                           /* mov r8d, esi: esi is already a bit index */
+        0x44,0x0f,0xa3,0xc0,                      /* bit: bt eax, r8d */
+        0x73,0x0c,                                /* jae original: not held, the game's own answer */
+        0xeb,0x00,                                /* jmp pressed (the next instruction) */
         0x8b,0x45,0xc4,                           /* pressed: mov eax, [rbp-0x3c]: the frame time */
         0x89,0x43,0x08,                           /* mov [rbx+8], eax */
         0x6a,0x01,0x58,                           /* push 1; pop rax */
-        0xc3,                                     /* done: ret */
+        0xc3,                                     /* ret */
     };
     const unsigned n0 = spartanport_qte_count(out, count);
     memcpy(out + n0, body, sizeof(body));
