@@ -28,8 +28,9 @@ asm(".globl qte_circle_pressed\nqte_circle_pressed:\n    mov $1, %eax\n    ret\n
     ".globl qte_timed_return\nqte_timed_return:\n    mov %ecx, %eax\n    ret\n"
     // The game's press query, as the stub calls it: rdi pad, esi the button's bit, rdx &pressure;
     // 1 when the bit is held now ([rdi+0x94]) and was not before ([rdi+0x98]).
-    ".globl qte_repeat_original\nqte_repeat_original:\n    mov 0x94(%rdi), %eax\n"
-    "    mov 0x98(%rdi), %r8d\n    not %r8d\n    and %r8d, %eax\n    mov %esi, %ecx\n"
+    ".globl qte_repeat_original\nqte_repeat_original:\n    mov 0x10(%rdi), %rax\n"
+    "    mov 8(%rax), %rax\n    mov 0x94(%rax), %r8d\n    mov 0x98(%rax), %eax\n"
+    "    xchg %eax, %r8d\n    not %r8d\n    and %r8d, %eax\n    mov %esi, %ecx\n"
     "    shr %cl, %eax\n    and $1, %eax\n    ret\n"
     ".globl qte_charged_return\nqte_charged_return:\n    mov %r9d, %eax\n    ret\n");
 
@@ -173,7 +174,11 @@ int main(int argc, char** argv) {
     automatic = false;
 
     // Timed press: the pad's new presses (held and not before), or the prompt's own button alone.
-    alignas(8) uint8_t pad[0xa0] = {};
+    alignas(8) uint8_t pad[0xa0] = {}, mid[0x18] = {}, wrapper[0x18] = {};
+    void* mid_ptr = mid;
+    void* pad_ptr = pad;
+    std::memcpy(wrapper + 0x10, &mid_ptr, 8);
+    std::memcpy(mid + 8, &pad_ptr, 8);
     const uint32_t held = 0x60, before = 0x20;  // circle held from before, cross new
     std::memcpy(pad + 0x94, &held, 4);
     std::memcpy(pad + 0x98, &before, 4);
@@ -195,22 +200,22 @@ int main(int argc, char** argv) {
     char* rbp = reinterpret_cast<char*>(frame) + 0x40;
     const float dt = 1.0f / 120;
     std::memcpy(rbp - 0x3c, &dt, 4);
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 5) == 0);  // held from before: not new
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 0);  // held from before: not new
     std::memcpy(pad + 0x98, &none, 4);
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 5) == 1);  // a new press
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 1);  // a new press
     std::memcpy(pad + 0x98, &before, 4);
     hold_mash = true;
     repeat_state[2] = 0;
     // The button argument is the prompt type (1: circle, held at bit 5): a press every frame.
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 1) == 1 && repeat_state[2] == dt);
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 1) == 1 && repeat_state[2] == dt);
     uint32_t previous = 0;
     std::memcpy(&previous, pad + 0x98, 4);
     assert(previous == before);  // the pad is left alone
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 0) == 0);  // triangle not held: no
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 0) == 0);  // triangle not held: no
     automatic = true;  // both on: Automatic QTE answers, the pad is left alone
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 0) == 1);
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 0) == 1);
     hold_mash = false;
-    assert(call_repeat(repeat, repeat_state, rbp, pad, 5) == 1 && repeat_state[2] == dt);
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 1 && repeat_state[2] == dt);
     automatic = false;
     assert(state.kinds[SPARTAN_QTE_COUNT_REPEAT] == 6);
 

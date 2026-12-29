@@ -188,17 +188,23 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
     static const unsigned char body[] = {
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, debug */
         0x89,0x30,                                /* mov [rax], esi */
-        0x44,0x8b,0x87,0x94,0x00,0x00,0x00,       /* mov r8d, [rdi+0x94] */
+        0x4c,0x8b,0x47,0x10,                      /* mov r8, [rdi+0x10] */
+        0x4d,0x8b,0x40,0x08,                      /* mov r8, [r8+8]: the pad the query reads */
+        0x45,0x8b,0x80,0x94,0x00,0x00,0x00,       /* mov r8d, [r8+0x94] */
         0x44,0x89,0x40,0x04,                      /* mov [rax+4], r8d */
-        0x44,0x8b,0x87,0x98,0x00,0x00,0x00,       /* mov r8d, [rdi+0x98] */
+        0x4c,0x8b,0x47,0x10,                      /* mov r8, [rdi+0x10] */
+        0x4d,0x8b,0x40,0x08,                      /* mov r8, [r8+8] */
+        0x45,0x8b,0x80,0x98,0x00,0x00,0x00,       /* mov r8d, [r8+0x98] */
         0x44,0x89,0x40,0x08,                      /* mov [rax+8], r8d */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, auto */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x75,0x39,                                /* jne pressed */
+        0x75,0x41,                                /* jne pressed */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, hold_mash */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x74,0x42,                                /* je original */
-        0x8b,0x87,0x94,0x00,0x00,0x00,            /* mov eax, [rdi+0x94]: the held buttons */
+        0x74,0x4a,                                /* je original */
+        0x48,0x8b,0x47,0x10,                      /* mov rax, [rdi+0x10] */
+        0x48,0x8b,0x40,0x08,                      /* mov rax, [rax+8]: the pad the query reads */
+        0x8b,0x80,0x94,0x00,0x00,0x00,            /* mov eax, [rax+0x94]: the held buttons */
         0x83,0xfe,0x10,                           /* cmp esi, 16 */
         0x73,0x14,                                /* jae mask: esi is a button mask */
         0x44,0x8d,0x46,0x04,                      /* lea r8d, [rsi+4]: face-button type to bit */
@@ -222,8 +228,8 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
     const unsigned n0 = spartanport_qte_count(out, count);
     memcpy(out + n0, body, sizeof(body));
     memcpy(out + n0 + 2, &debug, 8);
-    memcpy(out + n0 + 36, &automatic, 8);
-    memcpy(out + n0 + 51, &hold_mash, 8);
+    memcpy(out + n0 + 52, &automatic, 8);
+    memcpy(out + n0 + 67, &hold_mash, 8);
     memcpy(out + n0 + sizeof(body) - 16, &debug, 8);
     return spartanport_qte_jump(out, n0 + sizeof(body), original);  /* original: the game's own answer */
 }
