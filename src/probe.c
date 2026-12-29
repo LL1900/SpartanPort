@@ -718,6 +718,23 @@ static void install_auto_qte_hooks(Segment *segments, uint64_t count, uint64_t s
                                         (uintptr_t)state->debug, resume,
                                         (uintptr_t)(image + sites[i] + SPARTAN_QTE_CIRCLE_SKIP));
     }
+    /* Hold instead of mash diagnostics: the press query and the sites, for offline analysis. */
+    if (sites[1] != UINT64_MAX) {
+        const uint64_t query = spartanport_qte_call_target(image + sites[1], sites[1]);
+        printf("QTE dump: repeat site %llx query %llx\n", (unsigned long long)sites[1],
+               (unsigned long long)query);
+        for (unsigned base = 0; base < 3; ++base) {
+            const uint64_t at = base == 0 ? query : base == 1 ? sites[1] - 32 : sites[3] - 32;
+            const unsigned len = base == 0 ? 192 : 96;
+            if (base == 2 && sites[3] == UINT64_MAX) continue;
+            for (unsigned off = 0; off < len; off += 32) {
+                printf("QTE dump %u +%llx:", base, (unsigned long long)(at + off));
+                for (unsigned b = 0; b < 32; ++b) printf(" %02x", image[at + off + b]);
+                printf("\n");
+            }
+        }
+        fflush(stdout);
+    }
     protect(stubs, page_size, 5);
     for (unsigned i = 0; i < AUTO_QTE_SITES; ++i) {
         if (sites[i] == UINT64_MAX) continue;
