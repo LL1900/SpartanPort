@@ -146,13 +146,15 @@ int main(int argc, char** argv) {
                                      reinterpret_cast<uintptr_t>(&qte_timed_return)) < 128);
     assert(spartanport_qte_build_repeat_stub(repeat, count(SPARTAN_QTE_COUNT_REPEAT), flag,
                                       reinterpret_cast<uintptr_t>(&hold_mash),
-                                      reinterpret_cast<uintptr_t>(&qte_repeat_original)) < 128);
+                                      reinterpret_cast<uintptr_t>(state.debug),
+                                      reinterpret_cast<uintptr_t>(&qte_repeat_original)) < 256);
     assert(spartanport_qte_build_charged_stub(charged, count(SPARTAN_QTE_COUNT_CHARGED), flag,
                                        reinterpret_cast<uintptr_t>(&qte_charged_return)) < 128);
     assert(spartanport_qte_build_circle_stub(circle, count(SPARTAN_QTE_COUNT_CIRCLE), flag,
                                       reinterpret_cast<uintptr_t>(&hold_mash),
+                                      reinterpret_cast<uintptr_t>(state.debug),
                                       reinterpret_cast<uintptr_t>(&qte_circle_pressed),
-                                      reinterpret_cast<uintptr_t>(&qte_circle_skip)) < 128);
+                                      reinterpret_cast<uintptr_t>(&qte_circle_skip)) < 256);
     FlushInstructionCache(GetCurrentProcess(), code, 4096);
 
     // A frame of a prompt: the count moves, the registers the function saves come back intact.

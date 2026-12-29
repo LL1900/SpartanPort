@@ -628,6 +628,21 @@ static uint64_t r1_fps_until;
 enum { QTE_FPS_KINDS=((1u<<SPARTAN_QTE_KINDS)-1) & ~(1u<<SPARTAN_QTE_KIND_CHARGED) };
 static void qte_fps_cap(uint64_t now) {
     const unsigned kinds=qte_active(now) & QTE_FPS_KINDS;
+    /* Hold instead of mash diagnostics: what the repeat/circle stubs last saw. */
+    {
+        static uint32_t shown[6];
+        static uint64_t shown_at;
+        uint32_t debug[6];
+        for (unsigned i=0;i<6;++i) debug[i]=__atomic_load_n(&spartanport_qte.debug[i],__ATOMIC_RELAXED);
+        if ((kinds & ((1u<<SPARTAN_QTE_KIND_REPEAT)|(1u<<SPARTAN_QTE_KIND_CIRCLE))) &&
+            now-shown_at>=500000 && memcmp(debug,shown,sizeof(debug))) {
+            memcpy(shown,debug,sizeof(debug));
+            shown_at=now;
+            printf("QTE debug: repeat esi=%u held=%08x prev=%08x pressed=%u circle held=%08x prev=%08x\n",
+                   debug[0],debug[1],debug[2],debug[3],debug[4],debug[5]);
+            fflush(stdout);
+        }
+    }
     uint64_t last=0;  /* the latest frame of any kind that caps */
     for (unsigned k=0;k<SPARTAN_QTE_KINDS;++k) if (QTE_FPS_KINDS>>k & 1 && qte.seen[k]>last) last=qte.seen[k];
     if (kinds) {

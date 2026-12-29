@@ -698,7 +698,7 @@ static void install_auto_qte_hooks(Segment *segments, uint64_t count, uint64_t s
             sites[i] = UINT64_MAX;
             continue;
         }
-        unsigned char *stub = stubs + i * 128;
+        unsigned char *stub = stubs + i * 256;
         const int64_t delta = (int64_t)(uintptr_t)stub - (int64_t)(uintptr_t)(image + sites[i] + 5);
         if (delta < INT32_MIN || delta > INT32_MAX) {
             printf("Automatic QTE: %s prompts unavailable (hook outside relative-jump range)\n", names[i]);
@@ -711,9 +711,11 @@ static void install_auto_qte_hooks(Segment *segments, uint64_t count, uint64_t s
         const uintptr_t frames = (uintptr_t)&state->kinds[i];
         if (i == 0) spartanport_qte_build_timed_stub(stub, frames, automatic, resume);
         else if (i == 1) spartanport_qte_build_repeat_stub(stub, frames, automatic, hold_mash,
+                                                    (uintptr_t)state->debug,
                                                     (uintptr_t)(image + spartanport_qte_call_target(image + sites[i], sites[i])));
         else if (i == 2) spartanport_qte_build_charged_stub(stub, frames, automatic, resume);
-        else spartanport_qte_build_circle_stub(stub, frames, automatic, hold_mash, resume,
+        else spartanport_qte_build_circle_stub(stub, frames, automatic, hold_mash,
+                                        (uintptr_t)state->debug, resume,
                                         (uintptr_t)(image + sites[i] + SPARTAN_QTE_CIRCLE_SKIP));
     }
     protect(stubs, page_size, 5);
