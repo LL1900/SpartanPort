@@ -198,14 +198,20 @@ static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uin
         0x44,0x89,0x40,0x08,                      /* mov [rax+8], r8d */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, auto */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x75,0x41,                                /* jne pressed */
+        0x75,0x50,                                /* jne pressed */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, hold_mash */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x74,0x4a,                                /* je original */
+        0x74,0x59,                                /* je original */
         0x48,0x8b,0x47,0x10,                      /* mov rax, [rdi+0x10] */
         0x48,0x8b,0x40,0x08,                      /* mov rax, [rax+8]: the pad the query reads */
         0x8b,0x80,0x94,0x00,0x00,0x00,            /* mov eax, [rax+0x94]: the held buttons */
-        0x83,0xfe,0x10,                           /* cmp esi, 16 */
+        0x83,0xfe,0x0c,                           /* cmp esi, 12: L1+R1 together */
+        0x75,0x0a,                                /* jne single */
+        0x83,0xe0,0x0c,                           /* and eax, 0x0c: both shoulder bits */
+        0x83,0xf8,0x0c,                           /* cmp eax, 0x0c */
+        0x74,0x26,                                /* je pressed: both held */
+        0xeb,0x3c,                                /* jmp original */
+        0x83,0xfe,0x10,                           /* single: cmp esi, 16 */
         0x73,0x14,                                /* jae mask: esi is a button mask */
         0x44,0x8d,0x46,0x04,                      /* lea r8d, [rsi+4]: face-button type to bit */
         0x83,0xfe,0x04,                           /* cmp esi, 4 */
