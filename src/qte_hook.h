@@ -44,6 +44,8 @@ typedef struct {
     uint8_t pad[3];
     uint64_t block;
     uint32_t kinds[SPARTAN_QTE_COUNTS];
+    uint32_t debug[8];  /* Hold instead of mash diagnostics: repeat esi/held/prev/pressed,
+                           circle held/prev, then spare */
 } SpartanQteState;
 #ifdef __cplusplus
 static_assert(offsetof(SpartanQteState, pass) == 4, "stubs address the fields directly");
@@ -165,25 +167,83 @@ static inline unsigned spartanport_qte_build_timed_stub(unsigned char *out, uint
 /* Repeat press (mash): the update asks 0x72eb0(pad, button, &pressure) whether the prompt's button
  * was pressed this frame. A press adds [config+0x1c] times [state+8] / [config+0x14] (the time since
  * the last press over the full-credit interval, at most 1) and resets [state+8]; the bar drains only
- * on frames without one. With the byte set the stub presses every frame with that frame's credit:
- * [state+8] = the frame time ([rbp-0x3c] in the update), the most any mashing gets, with no drain.
- * (rbx: the state.) Site: the call, which becomes a call to the stub. */
+ * on frames without one. With the Automatic QTE byte set the stub presses every frame with that
+ * frame's credit: [state+8] = the frame time ([rbp-0x3c] in the update), the most any mashing gets,
+ * with no drain. With only the Hold instead of mash byte set, the stub reads the pad's held buttons
+ * ([rdi+0x94], as the timed and charged stubs do) and counts a held prompt button as a press every
+ * frame, credited the same way; the button argument (esi) is read as a face-button type
+ * (bit type+4, as in the timed stub), a bit index, or a button mask, and holding any face
+ * button counts as a fallback. When no face button is held
+ * held the stub falls through to the game's own query untouched, so manual mashing still counts.
+ * (An earlier version cleared [rdi+0x98] and re-asked the query; in game that returned no press
+ * at all, held or mashed.) Automatic QTE wins when both are set. The query's arguments (rdi: the
+ * pad, esi: the button, rdx: &pressure) pass through, and rbx (the state) and rbp (the update's
+ * frame) are left alone.
+ * Site: the call, which becomes a call to the stub; falling through goes to the jump to the
+ * original after the body. */
 static const SpartanSignature spartanport_qte_repeat_site = {
     "41 0f b6 77 2c 48 8d 55 cc 48 8b 7d b8 e8 ?? ?? ?? ?? 41 89 c4 45 85 e4", 13};
 static inline unsigned spartanport_qte_build_repeat_stub(unsigned char *out, uintptr_t count, uintptr_t automatic,
-                                                  uintptr_t original) {
+                                                  uintptr_t hold_mash, uintptr_t debug, uintptr_t original) {
     static const unsigned char body[] = {
+        0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, debug */
+        0x89,0x30,                                /* mov [rax], esi */
+        0x4c,0x8b,0x47,0x10,                      /* mov r8, [rdi+0x10] */
+        0x4d,0x8b,0x40,0x08,                      /* mov r8, [r8+8]: the pad the query reads */
+        0x45,0x8b,0x80,0x94,0x00,0x00,0x00,       /* mov r8d, [r8+0x94] */
+        0x44,0x89,0x40,0x04,                      /* mov [rax+4], r8d */
+        0x4c,0x8b,0x47,0x10,                      /* mov r8, [rdi+0x10] */
+        0x4d,0x8b,0x40,0x08,                      /* mov r8, [r8+8] */
+        0x45,0x8b,0x80,0x98,0x00,0x00,0x00,       /* mov r8d, [r8+0x98] */
+        0x44,0x89,0x40,0x08,                      /* mov [rax+8], r8d */
         0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, auto */
         0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
-        0x74,0x10,                                /* je original */
-        0xc5,0xfa,0x10,0x45,0xc4,                 /* vmovss xmm0, [rbp-0x3c]: the frame time */
-        0xc5,0xfa,0x11,0x43,0x08,                 /* vmovss [rbx+8], xmm0 */
-        0xb8,0x01,0x00,0x00,0x00,                 /* mov eax, 1 */
-        0xc3,                                     /* ret: pressed */
+        0x75,0x63,                                /* jne pressed */
+        0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, hold_mash */
+        0x80,0x38,0x00,                           /* cmp byte [rax], 0 */
+        0x74,0x6c,                                /* je original */
+        0x48,0x8b,0x47,0x10,                      /* mov rax, [rdi+0x10] */
+        0x48,0x8b,0x40,0x08,                      /* mov rax, [rax+8]: the pad the query reads */
+        0x8b,0x80,0x94,0x00,0x00,0x00,            /* mov eax, [rax+0x94]: the held buttons */
+        0x83,0xfe,0x0c,                           /* cmp esi, 12: L1+R1 together */
+        0x75,0x0a,                                /* jne single */
+        0x83,0xe0,0x0c,                           /* and eax, 0x0c: both shoulder bits */
+        0x83,0xf8,0x0c,                           /* cmp eax, 0x0c */
+        0x74,0x39,                                /* je pressed: both held */
+        0xeb,0x4f,                                /* jmp original */
+        0x83,0xfe,0x04,                           /* cmp esi, 4 */
+        0x72,0x0e,                                /* jb single: face type */
+        0x83,0xfe,0x0b,                           /* cmp esi, 11 */
+        0x77,0x09,                                /* ja single */
+        0xa9,0x0c,0x00,0x00,0x00,                 /* test eax, 0x0c: either shoulder held */
+        0x75,0x26,                                /* jne pressed */
+        0xeb,0x3c,                                /* jmp original */
+        0x83,0xfe,0x10,                           /* single: cmp esi, 16 */
+        0x73,0x14,                                /* jae mask: esi is a button mask */
+        0x44,0x8d,0x46,0x04,                      /* lea r8d, [rsi+4]: face-button type to bit */
+        0x83,0xfe,0x04,                           /* cmp esi, 4 */
+        0x72,0x03,                                /* jb bit: esi is a type, keep esi+4 */
+        0x41,0x89,0xf0,                           /* mov r8d, esi: esi is already a bit index */
+        0x44,0x0f,0xa3,0xc0,                      /* bit: bt eax, r8d */
+        0x73,0x25,                                /* jae original: not held, the game's own answer */
+        0xeb,0x0b,                                /* jmp pressed */
+        0x85,0xf0,                                /* mask: test eax, esi */
+        0x75,0x07,                                /* jne pressed */
+        0xa9,0xf0,0x00,0x00,0x00,                 /* test eax, 0xf0: any face button held */
+        0x74,0x18,                                /* je original */
+        0x8b,0x45,0xc4,                           /* pressed: mov eax, [rbp-0x3c]: the frame time */
+        0x89,0x43,0x08,                           /* mov [rbx+8], eax */
+        0x48,0xb8, 0,0,0,0,0,0,0,0,               /* movabs rax, debug */
+        0xf0,0xff,0x40,0x0c,                      /* lock inc dword [rax+12] */
+        0x6a,0x01,0x58,                           /* push 1; pop rax */
+        0xc3,                                     /* ret */
     };
     const unsigned n0 = spartanport_qte_count(out, count);
     memcpy(out + n0, body, sizeof(body));
-    memcpy(out + n0 + 2, &automatic, 8);
+    memcpy(out + n0 + 2, &debug, 8);
+    memcpy(out + n0 + 52, &automatic, 8);
+    memcpy(out + n0 + 67, &hold_mash, 8);
+    memcpy(out + n0 + sizeof(body) - 16, &debug, 8);
     return spartanport_qte_jump(out, n0 + sizeof(body), original);  /* original: the game's own answer */
 }
 /* The call's target, from its rel32. */
@@ -215,25 +275,40 @@ static inline unsigned spartanport_qte_build_charged_stub(unsigned char *out, ui
 }
 
 /* Circle struggle (SCR_ExplosiveRain): its own bar, drained every frame and raised by each new
- * Circle press (test [pad+0x94] and not [pad+0x98], bit 0x20). With the byte set every frame is a
- * press. Site: the two tests and their branches (rax: the pad; rcx is free here). */
+ * Circle press (test [pad+0x94] and not [pad+0x98], bit 0x20). With the Automatic QTE byte set
+ * every frame is a press; with only the Hold instead of mash byte set, holding Circle is a press
+ * every frame. Site: the two tests and their branches (rax: the pad; rcx is free here). */
 enum { SPARTAN_QTE_CIRCLE_LENGTH = 18, SPARTAN_QTE_CIRCLE_SKIP = 0x26 };
 static const SpartanSignature spartanport_qte_circle_site = {
     "48 8b 40 10 48 8b 40 08 f6 80 94 00 00 00 20 74 1d f6 80 98 00 00 00 20 75 14 c4 c1 7a 10 04 24", 8};
 static inline unsigned spartanport_qte_build_circle_stub(unsigned char *out, uintptr_t count, uintptr_t automatic,
-                                                  uintptr_t pressed, uintptr_t skip) {
+                                                  uintptr_t hold_mash, uintptr_t debug, uintptr_t pressed,
+                                                  uintptr_t skip) {
     static const unsigned char body[] = {
+        0x48,0xb9, 0,0,0,0,0,0,0,0,               /* movabs rcx, debug */
+        0x44,0x8b,0x80,0x94,0x00,0x00,0x00,       /* mov r8d, [rax+0x94] */
+        0x44,0x89,0x41,0x10,                      /* mov [rcx+16], r8d */
+        0x44,0x8b,0x80,0x98,0x00,0x00,0x00,       /* mov r8d, [rax+0x98] */
+        0x44,0x89,0x41,0x14,                      /* mov [rcx+20], r8d */
         0x48,0xb9, 0,0,0,0,0,0,0,0,               /* movabs rcx, auto */
         0x80,0x39,0x00,                           /* cmp byte [rcx], 0 */
-        0x75,0x12,                                /* jne pressed */
-        0xf6,0x80,0x94,0x00,0x00,0x00,0x20,       /* test byte [rax+0x94], 0x20 */
+        0x75,0x2c,                                /* jne pressed */
+        0x48,0xb9, 0,0,0,0,0,0,0,0,               /* movabs rcx, hold_mash */
+        0x80,0x39,0x00,                           /* cmp byte [rcx], 0 */
+        0x74,0x0b,                                /* je original */
+        0xf6,0x80,0x94,0x00,0x00,0x00,0xf0,       /* test byte [rax+0x94], 0xf0: a face button held */
+        0x74,0x22,                                /* je skip */
+        0xeb,0x12,                                /* jmp pressed */
+        0xf6,0x80,0x94,0x00,0x00,0x00,0x20,       /* original: test byte [rax+0x94], 0x20 */
         0x74,0x17,                                /* je skip */
         0xf6,0x80,0x98,0x00,0x00,0x00,0x20,       /* test byte [rax+0x98], 0x20 */
         0x75,0x0e,                                /* jne skip; else on to pressed */
     };
     const unsigned n0 = spartanport_qte_count(out, count);
     memcpy(out + n0, body, sizeof(body));
-    memcpy(out + n0 + 2, &automatic, 8);
+    memcpy(out + n0 + 2, &debug, 8);
+    memcpy(out + n0 + 34, &automatic, 8);
+    memcpy(out + n0 + 49, &hold_mash, 8);
     unsigned n = spartanport_qte_jump(out, n0 + sizeof(body), pressed);
     return spartanport_qte_jump(out, n, skip);
 }

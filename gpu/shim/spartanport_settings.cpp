@@ -334,6 +334,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.enemy_bar_opacity = i > 0 ? std::clamp(i, 20, 100) : 100;
     } else if (key == "auto_qte") {
         v.auto_qte = i != 0;
+    } else if (key == "hold_mash_qte") {
+        v.hold_mash_qte = i != 0;
     } else if (key == "bloom") {
         v.bloom = i != 0;
     } else if (key == "motion_blur") {
@@ -425,7 +427,8 @@ void Load() {
         {"SPARTAN_AUDIO_VOLUME", "master_volume"},       {"SPARTAN_AUDIO_CHANNELS", "audio_channels"},
         {"SPARTAN_MOUSE_PROMPT_DISTANCE", "mouse_prompt_distance"}, {"SPARTAN_MOUSE_LOCK", "mouse_lock"},
         {"SPARTAN_MOUSE_AIM_STYLE", "mouse_aim_style"}, {"SPARTAN_MOUSE_AIM_SENSITIVITY", "mouse_aim_sensitivity"},
-        {"SPARTAN_AUTO_QTE", "auto_qte"},                {"SPARTAN_MOTION_BLUR", "motion_blur"},
+        {"SPARTAN_AUTO_QTE", "auto_qte"},                {"SPARTAN_HOLD_MASH_QTE", "hold_mash_qte"},
+        {"SPARTAN_MOTION_BLUR", "motion_blur"},
         {"SPARTAN_DEPTH_OF_FIELD", "depth_of_field"},    {"SPARTAN_ANTI_ALIASING", "anti_aliasing"},
         {"SPARTAN_FREE_CAMERA", "free_camera"},
         {"SPARTAN_SHOULDER_CAMERA", "shoulder_camera"}, {"SPARTAN_TARGET_LOCK", "target_lock"},
@@ -593,6 +596,10 @@ int ToggleCheat(int number) {
         if (!v.qte_supported.load()) return -1;
         on = !v.auto_qte.load();
         v.auto_qte = on;
+    } else if (number == int(SPARTAN_CHEAT_COUNT) + 2) {
+        if (!v.qte_supported.load()) return -1;
+        on = !v.hold_mash_qte.load();
+        v.hold_mash_qte = on;
     } else if (number >= 1 && number <= int(SPARTAN_CHEAT_COUNT)) {
         if (!(v.cheats_supported.load() & (1u << (number - 1)))) return -1;
         on = !v.cheats[number - 1].load();
@@ -726,6 +733,7 @@ void Save() {
     word("enemy_bar_distance", EnemyBarDistanceKeys, v.enemy_bar_distance);
     std::fprintf(file, "enemy_bar_scale=%d\nenemy_bar_opacity=%d\n", v.enemy_bar_scale.load(), v.enemy_bar_opacity.load());
     std::fprintf(file, "auto_qte=%d\n", int(v.auto_qte.load()));
+    std::fprintf(file, "hold_mash_qte=%d\n", int(v.hold_mash_qte.load()));
     std::fprintf(file, "bloom=%d\n", int(v.bloom.load()));
     std::fprintf(file, "motion_blur=%d\n", int(v.motion_blur.load()));
     std::fprintf(file, "texture_quality=%d\n", v.texture_quality.load());

@@ -26,7 +26,12 @@ asm(".globl qte_circle_pressed\nqte_circle_pressed:\n    mov $1, %eax\n    ret\n
     ".globl qte_circle_skip\nqte_circle_skip:\n    xor %eax, %eax\n    ret\n"".globl qte_update_return\nqte_update_return:\n    pop %r15\n    pop %rbp\n    ret\n"
     ".globl qte_rotation_return\nqte_rotation_return:\n    pop %r14\n    pop %rbp\n    xor %eax, %eax\n    ret\n"
     ".globl qte_timed_return\nqte_timed_return:\n    mov %ecx, %eax\n    ret\n"
-    ".globl qte_repeat_original\nqte_repeat_original:\n    mov $7, %eax\n    ret\n"
+    // The game's press query, as the stub calls it: rdi pad, esi the button's bit, rdx &pressure;
+    // 1 when the bit is held now ([rdi+0x94]) and was not before ([rdi+0x98]).
+    ".globl qte_repeat_original\nqte_repeat_original:\n    mov 0x10(%rdi), %rax\n"
+    "    mov 8(%rax), %rax\n    mov 0x94(%rax), %r8d\n    mov 0x98(%rax), %eax\n"
+    "    xchg %eax, %r8d\n    not %r8d\n    and %r8d, %eax\n    mov %esi, %ecx\n"
+    "    shr %cl, %eax\n    and $1, %eax\n    ret\n"
     ".globl qte_charged_return\nqte_charged_return:\n    mov %r9d, %eax\n    ret\n");
 
 static void call_update(unsigned char* stub) {
@@ -46,11 +51,15 @@ static uint32_t call_timed(unsigned char* stub, void* block, void* pad) {
     return result;
 }
 
-// rbx: the repeat state, rbp: the update's frame (the frame time at rbp-0x3c).
-static uint32_t call_repeat(unsigned char* stub, void* state, void* frame) {
+// rbx: the repeat state, rbp: the update's frame (the frame time at rbp-0x3c); the query's own
+// arguments as the game passes them: rdi the pad, esi the button's bit, rdx &pressure.
+static uint32_t call_repeat(unsigned char* stub, void* state, void* frame, void* pad, uint32_t button) {
     uint32_t result;
+    float pressure = 0;
     asm volatile("push %%rbp\n    mov %3, %%rbp\n    call *%1\n    pop %%rbp"
-                 : "=a"(result) : "r"(stub), "b"(state), "S"(frame) : "xmm0", "memory", "cc");
+                 : "=a"(result)
+                 : "r"(stub), "b"(state), "r"(frame), "D"(pad), "S"(button), "d"(&pressure)
+                 : "rcx", "r8", "rbp", "xmm0", "memory", "cc");
     return result;
 }
 
@@ -117,7 +126,7 @@ static bool check_count_prefix(const unsigned char* stub) {
 
 int main(int argc, char** argv) {
     alignas(64) static SpartanQteState state;
-    static bool automatic;
+    static bool automatic, hold_mash;
     auto* code = static_cast<unsigned char*>(
         VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     assert(code);
@@ -137,12 +146,16 @@ int main(int argc, char** argv) {
     assert(spartanport_qte_build_timed_stub(timed, count(SPARTAN_QTE_COUNT_TIMED), flag,
                                      reinterpret_cast<uintptr_t>(&qte_timed_return)) < 128);
     assert(spartanport_qte_build_repeat_stub(repeat, count(SPARTAN_QTE_COUNT_REPEAT), flag,
-                                      reinterpret_cast<uintptr_t>(&qte_repeat_original)) < 128);
+                                      reinterpret_cast<uintptr_t>(&hold_mash),
+                                      reinterpret_cast<uintptr_t>(state.debug),
+                                      reinterpret_cast<uintptr_t>(&qte_repeat_original)) < 256);
     assert(spartanport_qte_build_charged_stub(charged, count(SPARTAN_QTE_COUNT_CHARGED), flag,
                                        reinterpret_cast<uintptr_t>(&qte_charged_return)) < 128);
     assert(spartanport_qte_build_circle_stub(circle, count(SPARTAN_QTE_COUNT_CIRCLE), flag,
+                                      reinterpret_cast<uintptr_t>(&hold_mash),
+                                      reinterpret_cast<uintptr_t>(state.debug),
                                       reinterpret_cast<uintptr_t>(&qte_circle_pressed),
-                                      reinterpret_cast<uintptr_t>(&qte_circle_skip)) < 128);
+                                      reinterpret_cast<uintptr_t>(&qte_circle_skip)) < 256);
     FlushInstructionCache(GetCurrentProcess(), code, 4096);
 
     // A frame of a prompt: the count moves, the registers the function saves come back intact.
@@ -161,7 +174,11 @@ int main(int argc, char** argv) {
     automatic = false;
 
     // Timed press: the pad's new presses (held and not before), or the prompt's own button alone.
-    alignas(8) uint8_t pad[0xa0] = {};
+    alignas(8) uint8_t pad[0xa0] = {}, mid[0x18] = {}, wrapper[0x18] = {};
+    void* mid_ptr = mid;
+    void* pad_ptr = pad;
+    std::memcpy(wrapper + 0x10, &mid_ptr, 8);
+    std::memcpy(mid + 8, &pad_ptr, 8);
     const uint32_t held = 0x60, before = 0x20;  // circle held from before, cross new
     std::memcpy(pad + 0x94, &held, 4);
     std::memcpy(pad + 0x98, &before, 4);
@@ -175,29 +192,50 @@ int main(int argc, char** argv) {
     automatic = false;
     assert(state.kinds[SPARTAN_QTE_COUNT_TIMED] == 3 && state.kinds[SPARTAN_QTE_COUNT_REPEAT] == 0);
 
-    // Repeat press: the game's own query, or a press every frame credited with the frame's time.
+    // Repeat press: the game's own query, a press every frame credited with the frame's time
+    // with Automatic QTE, or the same while the prompt's button is held with Hold instead of
+    // mash. The pad still holds circle (bit 5) from before, cross (bit 6) new.
+    const uint32_t none = 0;
     alignas(8) float repeat_state[16] = {}, frame[32] = {};
     char* rbp = reinterpret_cast<char*>(frame) + 0x40;
     const float dt = 1.0f / 120;
     std::memcpy(rbp - 0x3c, &dt, 4);
-    assert(call_repeat(repeat, repeat_state, rbp) == 7);
-    automatic = true;
-    assert(call_repeat(repeat, repeat_state, rbp) == 1 && repeat_state[2] == dt);  // [state+8]
-    automatic = false;
-    assert(state.kinds[SPARTAN_QTE_COUNT_REPEAT] == 2);
-
-    // Circle struggle: a new Circle press goes on to the press, else it is skipped; always pressed
-    // with Automatic QTE.
-    assert(call_circle(circle, pad) == 0);  // circle held from before: not new
-    const uint32_t none = 0;
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 0);  // held from before: not new
     std::memcpy(pad + 0x98, &none, 4);
-    assert(call_circle(circle, pad) == 1);
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 1);  // a new press
+    std::memcpy(pad + 0x98, &before, 4);
+    hold_mash = true;
+    repeat_state[2] = 0;
+    // The button argument is the prompt type (1: circle, held at bit 5): a press every frame.
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 1) == 1 && repeat_state[2] == dt);
+    uint32_t previous = 0;
+    std::memcpy(&previous, pad + 0x98, 4);
+    assert(previous == before);  // the pad is left alone
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 0) == 0);  // triangle not held: no
+    automatic = true;  // both on: Automatic QTE answers, the pad is left alone
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 0) == 1);
+    hold_mash = false;
+    assert(call_repeat(repeat, repeat_state, rbp, wrapper, 5) == 1 && repeat_state[2] == dt);
+    automatic = false;
+    assert(state.kinds[SPARTAN_QTE_COUNT_REPEAT] == 6);
+
+    // Circle struggle: a new Circle press goes on to the press, else it is skipped; holding
+    // Circle presses with Hold instead of mash, and it is always pressed with Automatic QTE.
+    assert(call_circle(circle, pad) == 0);  // circle held from before: not new
+    hold_mash = true;
+    assert(call_circle(circle, pad) == 1);  // held: a press every frame
+    std::memcpy(pad + 0x94, &none, 4);
+    assert(call_circle(circle, pad) == 0);  // not held
+    hold_mash = false;
+    std::memcpy(pad + 0x94, &held, 4);
+    std::memcpy(pad + 0x98, &none, 4);
+    assert(call_circle(circle, pad) == 1);  // a new press, as before
     std::memcpy(pad + 0x94, &none, 4);
     assert(call_circle(circle, pad) == 0);
     automatic = true;
     assert(call_circle(circle, pad) == 1);
     automatic = false;
-    assert(state.kinds[SPARTAN_QTE_COUNT_CIRCLE] == 4);
+    assert(state.kinds[SPARTAN_QTE_COUNT_CIRCLE] == 6);
     std::memcpy(pad + 0x94, &held, 4);
 
     // Charged press: the held buttons, plus only the prompt's own one when automatic, so another
@@ -211,7 +249,7 @@ int main(int argc, char** argv) {
     // The count leaves the game's registers, flags and red zone alone: rax, rcx and r9 are the
     // stubs' own (their bodies set them); everything else, the flags and [rsp-128, rsp) survive.
     for (const unsigned char* stub : {timed, repeat, charged, circle}) assert(check_count_prefix(stub));
-    assert(state.kinds[SPARTAN_QTE_COUNT_TIMED] == 4 && state.kinds[SPARTAN_QTE_COUNT_CIRCLE] == 5);
+    assert(state.kinds[SPARTAN_QTE_COUNT_TIMED] == 4 && state.kinds[SPARTAN_QTE_COUNT_CIRCLE] == 7);
 
     // The state block from the rotation check's lea r8,[rip+disp], a call's target from its rel32.
     unsigned char lea[SPARTAN_QTE_BLOCK_NEXT] = {};

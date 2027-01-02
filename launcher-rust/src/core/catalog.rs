@@ -449,6 +449,7 @@ pub static SETTINGS: &[Setting] = &[
     ini("cheat_rage", Flag, Bool(false), true, 39),
     ini("cheat_orbs", Flag, Bool(false), true, 40),
     ini("auto_qte", Flag, Bool(false), true, 41),
+    ini("hold_mash_qte", Flag, Bool(false), true, 55),
     ini("red_orb_multiplier", Kind::Text, Text("1.000"), true, 42),
     ini("green_orb_multiplier", Kind::Text, Text("1.000"), true, 43),
     ini("blue_orb_multiplier", Kind::Text, Text("1.000"), true, 44),
@@ -666,14 +667,14 @@ mod tests {
                 "cheat_very_hard"
             ]
         );
-        assert_eq!(keys.last(), Some(&"enemy_bar_opacity"));
+        assert_eq!(keys.last(), Some(&"hold_mash_qte"));
         let shown: Vec<_> = rows.iter().filter(|s| s.written).map(|s| s.key).collect();
         assert_eq!(shown, SHOWN_INI_KEYS.iter().copied().collect::<Vec<_>>());
     }
 
     #[test]
-    fn shown_ini_keys_are_the_66_controls_of_the_window() {
-        assert_eq!(SHOWN_INI_KEYS.len(), 66);
+    fn shown_ini_keys_are_the_67_controls_of_the_window() {
+        assert_eq!(SHOWN_INI_KEYS.len(), 67);
         for seeded in ["monitor", "hdr", "glyph_style"] {
             assert!(SHOWN_INI_KEYS.contains(&seeded), "{seeded}");
         }

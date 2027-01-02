@@ -14,9 +14,9 @@ use crate::ui::theme;
 use crate::ui::widgets::row::actions;
 use crate::ui::widgets::{checkbox, row, section};
 
-/// The in-game menu's cheats in its order, which F10 + 1 to 8 follows: (ini key, label, note).
+/// The in-game menu's cheats in its order, which F10 + 1 to 9 follows: (ini key, label, note).
 /// A note that only repeats the label is empty (spec 3.3.0 item 9).
-const CHEATS: [(&str, &str, &str); 8] = [
+const CHEATS: [(&str, &str, &str); 9] = [
     ("cheat_health", "Infinite health", "Health stays full. Only Kratos is protected. Turning it off does not undo past refills."),
     ("cheat_magic", "Infinite magic", ""),
     ("cheat_item", "Infinite item meter", "The item meter (bow, Helios' head, boots) stays full."),
@@ -25,6 +25,7 @@ const CHEATS: [(&str, &str, &str); 8] = [
     ("cheat_very_hard", "Unlock Very Hard", "Select Very Hard without completing the game. Does not change existing save difficulty. In-game: enable before opening New Game."),
     ("cheat_double_jumps", "Infinite Double Jumps", "Repeat air jumps without landing. Also available in the in-game Cheats menu."),
     ("auto_qte", "Automatic QTE", "Quick-time prompts answer themselves: single presses, repeated presses, holds and stick rotations."),
+    ("hold_mash_qte", "Hold instead of mash", "Repeated-press prompts count while you hold the button instead of mashing it."),
 ];
 
 /// The in-game menu's multipliers, 0.1x to 100x: (ini key, label, note).
@@ -126,7 +127,7 @@ pub fn view(state: &State) -> Element<'_, Message> {
             .into(),
         Some(&tr(
             lang,
-            "Turns off every cheat and sets every multiplier back to 1x: the game as it was made. In game, hold F10 and press 1 to 8 to switch the cheats above, in their order.",
+            "Turns off every cheat and sets every multiplier back to 1x: the game as it was made. In game, hold F10 and press 1 to 9 to switch the cheats above, in their order.",
         )),
     ));
     body = body.push(section(state.rtl, &tr(lang, "Multipliers")));

@@ -194,6 +194,8 @@ struct Values {
     std::atomic<bool> actor_watch_supported{false};
     /// QTE prompts answered in the game's own checks (src/qte_hook.h), off by default. Live.
     std::atomic<bool> auto_qte{false};
+    /// Repeated-press prompts count while the prompt's button is held, off by default. Live.
+    std::atomic<bool> hold_mash_qte{false};
     std::atomic<bool> qte_supported{false};
     /// Options > Graphics (src/graphics_hook.h): the game's bloom and motion blur, on by default.
     /// The hooks read these bytes every frame. graphics_supported: bit per SPARTAN_GRAPHICS_* id.
@@ -455,7 +457,8 @@ int StepEngineFps(int direction);
 /// F9 + Up / Down and the pause menu's Field of View row: fov_scale 5% toward `direction`, clamped
 /// and saved; live from the next flip (SyncFov). The new percent.
 int StepFov(int direction);
-/// F10 + 1 to 8 (#320): cheat `number` switched and saved, 1 to 7 the cheats and 8 Automatic QTE;
+/// F10 + 1 to 9 (#320): cheat `number` switched and saved, 1 to 7 the cheats, 8 Automatic QTE
+/// and 9 Hold instead of mash;
 /// 1 now on, 0 now off, -1 when this game build lacks it or the number is out of range.
 int ToggleCheat(int number);
 /// Writes the file (menu changes).
